@@ -17,9 +17,23 @@ license that is not approved, a direct module without a reason and any
 
 | Module | Version | License | Reason |
 |---|---|---|---|
+| github.com/magntre/core | v0.0.0-20261225062500-571aa00546e3 | Apache-2.0 | the generated code of the core's API, and in tests its server TLS profile |
 | golang.org/x/mod | v0.44.0 | BSD-3-Clause | |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause | |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause | |
 | golang.org/x/sys | v0.51.0 | BSD-3-Clause | |
 | golang.org/x/telemetry | v0.0.0-20261209163622-71384a4e5764 | BSD-3-Clause | |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause | |
 | golang.org/x/tools | v0.54.0 | BSD-3-Clause | |
 | golang.org/x/vuln | v1.11.0 | BSD-3-Clause | the vulnerability scanner |
+| google.golang.org/genproto/googleapis/rpc | v0.0.0-20260921155816-b14227669459 | Apache-2.0 | |
+| google.golang.org/grpc | v1.86.0 | Apache-2.0 | the platform speaks gRPC |
+| google.golang.org/protobuf | v1.36.12 | BSD-3-Clause | the messages of the platform's API |
+
+## Copied code
+
+Code taken from another project, with the license it came under.
+
+| Here | From | License |
+|---|---|---|
+| the server chain check in `internal/platform/tls.go` | `internal/certs/certs.go` of github.com/magntre/core at 571aa00546e3, changed | Apache-2.0 |
