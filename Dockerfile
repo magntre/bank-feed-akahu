@@ -9,6 +9,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN go build -trimpath -buildvcs=false -o /bank-feed-akahu ./cmd/bank-feed-akahu
+RUN go list -deps -json=Module ./cmd/bank-feed-akahu > /tmp/linked.json \
+  && go run ./cmd/notices "$(go env GOROOT)" /notices < /tmp/linked.json
 
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS peer
 COPY scripts/handshake-server.js /server.js
@@ -30,5 +32,6 @@ ENTRYPOINT ["/fake-provider"]
 
 FROM scratch
 COPY --from=build /bank-feed-akahu /src/LICENSE /
+COPY --from=build /notices /notices
 USER 65532:65532
 ENTRYPOINT ["/bank-feed-akahu"]

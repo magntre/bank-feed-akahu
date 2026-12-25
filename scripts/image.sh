@@ -18,12 +18,22 @@ fi
 echo "the program in the image starts"
 
 clean() {
-  docker rm --force "$run" >/dev/null 2>&1 || true
+  docker rm --force "$run" "$run-files" >/dev/null 2>&1 || true
   docker network rm "$run" >/dev/null 2>&1 || true
   docker volume rm "$run" >/dev/null 2>&1 || true
 }
 trap clean EXIT
 trap 'exit 1' INT TERM
+
+docker create --name "$run-files" "$image" >/dev/null
+held=$(docker export "$run-files" | tar -t)
+for file in LICENSE notices/go/LICENSE; do
+  if ! printf '%s\n' "$held" | grep -qx "$file"; then
+    echo "the image does not carry $file" >&2
+    exit 1
+  fi
+done
+echo "the image carries the licences"
 
 docker network create --internal "$run" >/dev/null
 docker volume create "$run" >/dev/null
