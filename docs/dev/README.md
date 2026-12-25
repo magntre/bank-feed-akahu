@@ -27,6 +27,18 @@ right one for its tag, so a reviewer checks that. A Go security release is taken
 up promptly. At every release, look at whether it lets the feed connect to
 accounting ([ADR 0001](../architecture/adr/0001-one-small-go-program.md)).
 
+## Updates
+
+`.github/dependabot.yml` asks each month for newer modules, images of
+`Dockerfile` and actions of the workflow, seven days old or more, with minor and
+patch releases grouped and major ones apart. A Go security release does not wait
+for it. Who looks after the repository reads each change and merges it when the
+checks pass. A module update fails them until `licenses.md` has its new versions,
+a new Go image until the `go` line of `go.mod` names it too, and a new generator
+of code, a module or the `buf` image, until `gen/` is made again: add that to the
+branch of the update. An update that brings a new module or license, or that
+breaks something, needs a decision first.
+
 ## The contract
 
 What the feed sends to accounting is defined in
