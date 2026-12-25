@@ -23,8 +23,10 @@ const (
 
 commands:
   accounts  list the accounts of each connection, sending nothing
-  check     read each configured account and show what was found, sending nothing`
-	runTimeout = 10 * time.Minute
+  check     read each configured account and show what was found, sending nothing
+  run       read each configured account and send it to accounting, now and then each interval`
+	runTimeout     = 10 * time.Minute
+	accountTimeout = 3 * time.Minute
 
 	exitFailed = 1
 	exitUsage  = 2
@@ -50,6 +52,7 @@ func main() {
 	}
 	code := run(ctx, os.Args[1:], commands{
 		connect: connect, read: os.ReadFile, now: time.Now, out: os.Stdout, errors: os.Stderr,
+		platform: connectPlatform(os.ReadFile), wait: timer{}.Wait,
 	})
 	stop()
 	os.Exit(code)
@@ -59,6 +62,7 @@ func run(ctx context.Context, arguments []string, program commands) int {
 	known := map[string]func(commands, context.Context, config.Config) int{
 		"accounts": commands.accounts,
 		"check":    commands.check,
+		"run":      commands.daily,
 	}
 	if len(arguments) != 2 || known[arguments[0]] == nil {
 		fmt.Fprintln(program.errors, usage)
@@ -69,10 +73,19 @@ func run(ctx context.Context, arguments []string, program commands) int {
 		fmt.Fprintln(program.errors, err)
 		return exitUsage
 	}
+	if arguments[0] == "run" {
+		if err := settings.Sending(); err != nil {
+			fmt.Fprintln(program.errors, err)
+			return exitUsage
+		}
+	}
 	roots, err := readRoots(program.read)
 	if err != nil {
 		fmt.Fprintln(program.errors, err)
 		return exitUsage
+	}
+	if arguments[0] == "run" {
+		return program.daily(ctx, settings)
 	}
 	program.client = program.connect(roots)
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)

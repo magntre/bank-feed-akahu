@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const connection = `{"name": "a", "tenant": "t", "app_token_file": "app", "user_token_file": "/secrets/user",
@@ -51,6 +52,10 @@ func TestParseRefuses(t *testing.T) {
 		"unknown time zone":    {[]byte(strings.Replace(string(wrap(connection)), "Pacific/Auckland", "Nowhere/Here", 1)), "not a known"},
 		"no window":            {[]byte(strings.Replace(string(wrap(connection)), "{", `{"window_days": 0, `, 1)), "window_days"},
 		"window too long":      {[]byte(strings.Replace(string(wrap(connection)), "{", `{"window_days": 731, `, 1)), "window_days"},
+		"long window short":    {[]byte(strings.Replace(string(wrap(connection)), "{", `{"long_window_days": 29, `, 1)), "window_days (30)"},
+		"long window long":     {[]byte(strings.Replace(string(wrap(connection)), "{", `{"long_window_days": 731, `, 1)), "long_window_days"},
+		"no interval":          {[]byte(strings.Replace(string(wrap(connection)), "{", `{"interval_hours": 0, `, 1)), "interval_hours"},
+		"interval too long":    {[]byte(strings.Replace(string(wrap(connection)), "{", `{"interval_hours": 169, `, 1)), "interval_hours"},
 		"account twice":        {wrap(connection, strings.Replace(other, "b1", "b2", 1)), "configured twice"},
 		"bank account twice":   {wrap(connection, strings.Replace(other, "acc_1", "acc_2", 1)), "which another account feeds"},
 	}
@@ -75,5 +80,17 @@ func TestParseSetsTheWindow(t *testing.T) {
 
 	if err != nil || parsed.Days != 730 {
 		t.Errorf("window %d, error %v", parsed.Days, err)
+	}
+}
+
+func TestParseSetsWhatSendingUses(t *testing.T) {
+	file := strings.Replace(string(wrap(connection)), "{",
+		`{"window_days": 100, "interval_hours": 168, "core": {"address": "a:1", "ca_file": "ca", "secret_file": "/s"}, `, 1)
+
+	parsed, err := Parse([]byte(file), "/etc/feed")
+
+	if err != nil || parsed.LongDays != 100 || parsed.Interval != 168*time.Hour ||
+		parsed.Core.CAFile != "/etc/feed/ca" || parsed.Core.SecretFile != "/s" {
+		t.Errorf("%+v, %v", parsed, err)
 	}
 }

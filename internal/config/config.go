@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"github.com/magntre/bank-feed-akahu/internal/akahu"
@@ -13,14 +14,31 @@ import (
 const (
 	defaultWindowDays = 30
 	maxWindowDays     = 730
+	defaultLongDays   = 90
+
+	defaultIntervalHours = 24
+	maxIntervalHours     = 168
 )
 
+var bankAccountID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 type Config struct {
-	TimeZone    string         `json:"time_zone"`
-	WindowDays  *int           `json:"window_days"`
-	Connections []Connection   `json:"connections"`
-	Zone        *time.Location `json:"-"`
-	Days        int            `json:"-"`
+	TimeZone       string         `json:"time_zone"`
+	WindowDays     *int           `json:"window_days"`
+	LongWindowDays *int           `json:"long_window_days"`
+	IntervalHours  *int           `json:"interval_hours"`
+	Core           *Core          `json:"core"`
+	Connections    []Connection   `json:"connections"`
+	Zone           *time.Location `json:"-"`
+	Days           int            `json:"-"`
+	LongDays       int            `json:"-"`
+	Interval       time.Duration  `json:"-"`
+}
+
+type Core struct {
+	Address    string `json:"address"`
+	CAFile     string `json:"ca_file"`
+	SecretFile string `json:"secret_file"`
 }
 
 type Connection struct {
@@ -47,6 +65,10 @@ func Parse(data []byte, directory string) (Config, error) {
 	if err := parsed.setWindow(); err != nil {
 		return Config{}, err
 	}
+	if parsed.Core != nil {
+		parsed.Core.CAFile = within(directory, parsed.Core.CAFile)
+		parsed.Core.SecretFile = within(directory, parsed.Core.SecretFile)
+	}
 	for i := range parsed.Connections {
 		connection := &parsed.Connections[i]
 		connection.AppTokenFile = within(directory, connection.AppTokenFile)
@@ -70,11 +92,49 @@ func (c *Config) setWindow() error {
 	if c.Days < 1 || c.Days > maxWindowDays {
 		return fmt.Errorf("window_days is not 1 to %d", maxWindowDays)
 	}
+	c.LongDays = max(defaultLongDays, c.Days)
+	if c.LongWindowDays != nil {
+		c.LongDays = *c.LongWindowDays
+	}
+	if c.LongDays < c.Days || c.LongDays > maxWindowDays {
+		return fmt.Errorf("long_window_days is not window_days (%d) to %d", c.Days, maxWindowDays)
+	}
+	hours := defaultIntervalHours
+	if c.IntervalHours != nil {
+		hours = *c.IntervalHours
+	}
+	if hours < 1 || hours > maxIntervalHours {
+		return fmt.Errorf("interval_hours is not 1 to %d", maxIntervalHours)
+	}
+	c.Interval = time.Duration(hours) * time.Hour
+	return nil
+}
+
+func (c Config) Sending() error {
+	if c.Core == nil || c.Core.Address == "" || c.Core.CAFile == "" || c.Core.SecretFile == "" {
+		return errors.New("run needs core with its address, ca_file and secret_file")
+	}
+	if time.Duration(c.Days)*24*time.Hour <= c.Interval {
+		return errors.New("window_days must cover more than interval_hours, or dates between two runs are not read")
+	}
+	accounts := 0
+	for _, connection := range c.Connections {
+		for _, account := range connection.Accounts {
+			if !bankAccountID.MatchString(account.BankAccountID) {
+				return fmt.Errorf("connection %q: the bank_account_id of %s is not a UUID in lower case with hyphens",
+					connection.Name, account.AkahuID)
+			}
+			accounts++
+		}
+	}
+	if accounts == 0 {
+		return errors.New("run needs an account to send")
+	}
 	return nil
 }
 
 func within(directory, path string) string {
-	if filepath.IsAbs(path) {
+	if path == "" || filepath.IsAbs(path) {
 		return path
 	}
 	return filepath.Join(directory, path)

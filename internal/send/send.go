@@ -18,8 +18,9 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const Target = "accounting"
+
 const (
-	target      = "accounting"
 	currency    = "NZD"
 	callTimeout = 30 * time.Second
 	attempts    = 4
@@ -151,7 +152,7 @@ func (s Sender) token(ctx context.Context, tenant string) (platform.Token, error
 	bounded, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	return s.tokens.Token(bounded, platform.Request{
-		Target: target, Tenant: tenant, Methods: []string{bankv1.BankService_ImportLines_FullMethodName},
+		Target: Target, Tenant: tenant, Methods: []string{bankv1.BankService_ImportLines_FullMethodName},
 	})
 }
 

@@ -5,8 +5,10 @@ bank accounts from Akahu and hands them to accounting through its general
 `ImportLines` method. It is one small program with no listener, no database and
 no screens.
 
-Status: early development. It lists your accounts at Akahu, reads their lines to
-show them to you, and sends nothing yet. To set it up and run it, see
+Status: early development. It lists your accounts at Akahu, shows you their lines
+and sends them to accounting, but cannot yet reach an accounting service that
+is built on another TLS library, because Go 1.27.5 does not complete the
+platform's TLS handshake with it. To set it up and run it, see
 [docs/operating.md](docs/operating.md).
 
 ## Your own agreement with Akahu
