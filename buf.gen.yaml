@@ -1,0 +1,12 @@
+version: v2
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: gen
+    opt:
+      - paths=source_relative
+      - Mmagntre/bank/v1/bank.proto=github.com/magntre/bank-feed-akahu/gen/magntre/bank/v1
+  - local: ["go", "tool", "protoc-gen-go-grpc"]
+    out: gen
+    opt:
+      - paths=source_relative
+      - Mmagntre/bank/v1/bank.proto=github.com/magntre/bank-feed-akahu/gen/magntre/bank/v1

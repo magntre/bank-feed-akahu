@@ -1,6 +1,7 @@
 *
 !LICENSE
 !cmd
+!gen
 !go.mod
 !go.sum
 !internal

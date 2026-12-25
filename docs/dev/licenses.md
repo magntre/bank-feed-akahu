@@ -28,7 +28,13 @@ license that is not approved, a direct module without a reason and any
 | golang.org/x/vuln | v1.11.0 | BSD-3-Clause | the vulnerability scanner |
 | google.golang.org/genproto/googleapis/rpc | v0.0.0-20260921155816-b14227669459 | Apache-2.0 | |
 | google.golang.org/grpc | v1.86.0 | Apache-2.0 | the platform speaks gRPC |
-| google.golang.org/protobuf | v1.36.12 | BSD-3-Clause | the messages of the platform's API |
+| google.golang.org/grpc/cmd/protoc-gen-go-grpc | v1.6.2 | Apache-2.0 | makes the gRPC part of `gen/`; not linked into the program |
+| google.golang.org/protobuf | v1.36.12 | BSD-3-Clause | the messages of the platform's API and of the contract, and `protoc-gen-go` |
+
+## Tools of the images
+
+`buf` (Apache-2.0) makes `gen/` from the contract. It is copied from its own image,
+pinned in `Dockerfile`, into the tools image and is in nothing that is shipped.
 
 ## Notices in the image
 
@@ -44,4 +50,5 @@ Code taken from another project, with the license it came under.
 
 | Here | From | License |
 |---|---|---|
+| `contract/` | the contract of bank lines, github.com/magntre/contract-accounting at ce688a475d6d, unchanged | Apache-2.0 |
 | the server chain check in `internal/platform/tls.go` | `internal/certs/certs.go` of github.com/magntre/core at 571aa00546e3, changed | Apache-2.0 |

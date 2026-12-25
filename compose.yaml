@@ -19,6 +19,7 @@ services:
       - ./scripts/handshake-server.js:/work/scripts/handshake-server.js:ro
       - ./.claude:/work/.claude:ro
       - ./.review:/work/.review:ro
+      - ./contract:/work/contract:ro
       - ${MAGNTRE_GO_MOD_DIR:-go-mod}:/go/pkg/mod
       - ${MAGNTRE_GO_BUILD_DIR:-go-build}:/root/.cache/go-build
     environment:
@@ -32,6 +33,11 @@ services:
     extends:
       service: go
     entrypoint: ["sh", "scripts/check.sh"]
+
+  buf:
+    extends:
+      service: go
+    entrypoint: ["buf"]
 
 volumes:
   go-mod:
