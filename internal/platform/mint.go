@@ -77,23 +77,33 @@ func (m *Minter) Token(ctx context.Context, request Request) (Token, error) {
 		return held.token, nil
 	}
 	failed := fmt.Sprintf("platform: no token of the core for target %q and tenant %q", request.Target, request.Tenant)
+	var sent time.Time
+	var answer *platformv1.MintResponse
+	err := retrying(ctx, m.clock, func() (err error) {
+		sent = m.clock.Now()
+		answer, err = m.mint(ctx, request)
+		return err
+	})
+	if err != nil {
+		return Token{}, fmt.Errorf("%s: %w", failed, err)
+	}
+	if answer.GetToken() == "" {
+		return Token{}, errors.New(failed + ": the answer holds none")
+	}
+	made := minted{Token{new(answer.GetToken())}, sent.Add(time.Duration(answer.GetExpiresIn()) * time.Second)}
+	m.keep(key, made)
+	return made.token, nil
+}
+
+func retrying(ctx context.Context, waiter waiter, attempt func() error) error {
 	ceiling := firstCeiling
 	for {
-		sent := m.clock.Now()
-		answer, err := m.mint(ctx, request)
-		if err == nil {
-			if answer.GetToken() == "" {
-				return Token{}, errors.New(failed + ": the answer holds none")
-			}
-			made := minted{Token{new(answer.GetToken())}, sent.Add(time.Duration(answer.GetExpiresIn()) * time.Second)}
-			m.keep(key, made)
-			return made.token, nil
+		err := attempt()
+		if err == nil || !retried(status.Code(err)) {
+			return err
 		}
-		if !retried(status.Code(err)) {
-			return Token{}, fmt.Errorf("%s: %w", failed, err)
-		}
-		if ended := m.clock.Wait(ctx, ceiling/2+rand.N(ceiling/2)); ended != nil {
-			return Token{}, fmt.Errorf("%s: %w", failed, errors.Join(err, ended))
+		if ended := waiter.Wait(ctx, ceiling/2+rand.N(ceiling/2)); ended != nil {
+			return errors.Join(err, ended)
 		}
 		ceiling = min(2*ceiling, lastCeiling)
 	}

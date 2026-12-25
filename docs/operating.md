@@ -2,6 +2,7 @@
 
     bank-feed-akahu accounts <configuration file>
     bank-feed-akahu check <configuration file>
+    bank-feed-akahu run <configuration file>
 
 `accounts` lists the accounts that each connection's tokens can read, and sends
 nothing. It exits with 1 when a connection fails or an account in the file is not
@@ -12,7 +13,7 @@ number and name. An arrow names the bank account it feeds. For an id that is not
 listed, compare it with the ids above and check the account at Akahu.
 
     connection "home", tenant "example-tenant"
-      acc_example  CHECKING  NZD  ACTIVE  99-0000-0000000-00  "Everyday"  -> bank account "example-account"
+      acc_example  CHECKING  NZD  ACTIVE  99-0000-0000000-00  "Everyday"  -> bank account "00000000-0000-4000-8000-000000000001"
 
 `check` reads each configured account and shows the window of dates, how many
 settled and pending lines it found, the balance and the newest five settled
@@ -23,9 +24,14 @@ skipped, which is not a failure. When the tokens are refused, the other accounts
 not tried. It exits as `accounts` does.
 
     connection "home", tenant "example-tenant"
-      acc_example -> bank account "example-account"
+      acc_example -> bank account "00000000-0000-4000-8000-000000000001"
         2026-02-09 to 2026-03-10: 12 settled, 1 pending, balance 250.00 NZD
           2026-03-09  -4.50  "Example cafe"
+
+`run` reads each configured account and sends it to accounting, then waits and
+does it again until it is stopped, as under Running it. It cannot reach an
+accounting service built on another TLS library yet: Go 1.27.5 does not complete the
+platform's TLS handshake with it (golang/go issues 84037 and 84060).
 
 ## The file
 
@@ -39,7 +45,7 @@ not tried. It exits as `accounts` does.
       "app_token_file": "home-app.token",
       "user_token_file": "home-user.token",
       "accounts": [
-        {"akahu_id": "acc_example", "bank_account_id": "example-account"}
+        {"akahu_id": "acc_example", "bank_account_id": "00000000-0000-4000-8000-000000000001"}
       ]
     }
   ]
@@ -71,6 +77,55 @@ digits or underscores. One account feeds one bank account. When Akahu
 moves an account to open banking it gets a new id; the old one in this file
 still finds it.
 
+## Sending
+
+`run` also needs `core`, and a UUID in lower case with hyphens as each
+`bank_account_id`:
+
+```json
+"core": {"address": "core:8443", "ca_file": "platform-ca.pem", "secret_file": "core.secret"}
+```
+
+`address` is the core's, `ca_file` the certificate authority of your platform
+and `secret_file` the secret that the core gave this caller. The last two are
+read again for each run, and relative paths start as those of the token files do.
+`ca_file` holds certificates in PEM. `secret_file` holds the secret alone, 43
+printable ASCII characters.
+
+At the core, register the feed as a caller with a secret and grant it the scope
+`accounting.bank_lines` of accounting for each tenant in the file. In
+accounting, bind each bank account to the feed before its first run. The core
+tells the feed where accounting is.
+
+`long_window_days` is how many days the first run reads, and one run every 30
+days after that, to catch late changes: from `window_days` to 730, and when it
+is left out 90, or `window_days` if that is more. `interval_hours` is how long
+from the start of one run to the start of the next: 1 to 168, and 24 when it is
+left out. `window_days` must cover more than that time, so that no date falls
+between two runs.
+
+An account that was not sent is read long again until it is. So is one that was
+last sent so long ago that `window_days` no longer reaches back to that day.
+After an outage longer than `long_window_days`, raise that number until the
+account has been sent once: older dates are not read otherwise.
+
+Each run prints when it started and ended, and for each account the dates it
+sent and what accounting did with the settled lines:
+
+| Count | Lines |
+|---|---|
+| added | New, and stored. |
+| known | Stored already, unchanged. |
+| changed | Stored already, with other values now. |
+| held | Possibly stored already under another id. A person decides in accounting. |
+| before the start | Dated before the account's start date in accounting, so its opening balance holds them. |
+| gone | Stored before, and no longer listed by Akahu. |
+
+Pending lines with a zero amount, or more than one request holds, are not sent,
+and it says how many. A long range goes in several requests of whole days: when
+one fails, the dates before it may already be stored, and no counts are printed
+for that account. The next run sends them all again.
+
 ## Certificate authorities
 
 The image carries none. Mount the list of the host, read-only, where the program
@@ -99,12 +154,34 @@ them:
 
     sudo chown 65532 config/*.token && sudo chmod 400 config/*.token
 
+For `run`, the two files of `core` must be readable by that user too. Keep the
+secret readable by that user alone, as the tokens are.
 
-## Running it daily
 
-The program does one run and ends; a run is stopped after ten minutes. Since it
-sends nothing yet, a daily `check` only tells you that the tokens, the accounts
-and the reading still work. A line of a crontab, for a user that may use Docker,
+## Running it
+
+`run` stays running. Give its container the configuration, the token files and
+the two files of `core`, and a network that reaches Akahu, the core and
+accounting:
+
+    docker run -d --name bank-feed --restart unless-stopped --read-only --network <network> \
+      -v /etc/ssl/certs:/etc/ssl/certs:ro -v /srv/bank-feed:/config:ro \
+      bank-feed-akahu run /config/config.json
+
+A run is stopped after ten minutes, and the next one starts an interval after
+the last one started. What a run could not send, the next one reads and sends
+again. Each run starts at another connection and account, so that one that takes
+long does not keep the same others from being sent. One account gets at most
+three minutes of a run. A restart starts with a long run. `run` ends with status 0 when it is
+stopped, and with 2 when it cannot start. Docker then starts it again and again,
+so read the log once after setting it up. Read `docker logs bank-feed` for the
+failures: they do not end the program.
+
+### A daily check instead
+
+
+`check` does one run and ends. It sends nothing, so a daily `check` only tells
+you that the tokens, the accounts and the reading still work. A line of a crontab, for a user that may use Docker,
 with the configuration and the token files in `/srv/bank-feed`. `--pull never`
 keeps Docker from fetching another image of this name when yours is gone:
 
@@ -114,7 +191,7 @@ The failures that `check` reports go to the error output, so they still reach yo
 by whatever cron does with output, often mail. What is thrown away holds account
 numbers or bank lines. Keep it out of logs that others read.
 
-The exit status is 0 when nothing failed, which is also so when no account is
+The exit status of `accounts` and `check` is 0 when nothing failed, which is also so when no account is
 configured or every one is skipped, 1 when a connection or an account
 failed, and 2 when the command, the configuration or the certificate list cannot
 be used. A crash of the program also gives 2, with a `panic:` or
@@ -139,6 +216,8 @@ again once the cause is gone.
 | Message | What to do |
 |---|---|
 | `usage: ...` | Give a command and the path of the configuration file. |
+| `long_window_days ...` or `interval_hours ...` | Correct the number, as under Sending. |
+| `run needs ...` or `... is not a UUID ...` | Add what `run` needs, as under Sending. |
 | `open ...: no such file or directory` or `permission denied` | Mount the folder of the configuration, and let user 65532 read it. |
 | `the configuration ...`, `time_zone ...`, `window_days ...`, `connection ...`, `two connections ...` | Correct what the message names in the file. |
 | `the certificate authorities at ... cannot be read` or `... holds no certificate` | Mount the list of the host, as under Certificate authorities. |
@@ -152,17 +231,32 @@ again once the cause is gone.
 | `the service refused the tokens: reconnect` | Akahu does not accept them. The other accounts of this connection are `not tried`. | Check at Akahu that the connection is still allowed, and replace the token files. |
 | `the service keeps limiting the rate of requests` | Too many requests, also after waiting. | Wait for the next run. Run it less often if it repeats. |
 | `the service could not be reached` | No answer. | Check the network and name lookup of the host and of Docker. |
-| `...: context deadline exceeded` or `context canceled` | A request took over 30 seconds, or the run reached its ten minutes or was stopped. Every account still to be read then fails this way. | Run it again. If the run is too long, use fewer `window_days`. |
+| `...: context deadline exceeded` or `context canceled` | A request took over 30 seconds, one account over three minutes, or the run reached its ten minutes or was stopped. Every account still to be read then fails this way. | Run it again. If reading is too long, use fewer `window_days` and `long_window_days`. |
 | `...: its name could not be resolved` | Name lookup failed. | Check the DNS that containers get. |
 | `...: its certificate is not trusted` | The certificate does not check against the mounted list. | Update the list of the host and check its clock. Look for a proxy that replaces certificates. |
 | `the service answered with status N` | Akahu could not serve the request. | Try later. If it stays, look at Akahu's notices. |
-| `the answer of the service cannot be used` | The answer is incomplete, repeats itself or is not in the expected form. Nothing of that account or connection is read. | Try later. With many `window_days`, use fewer: an account may have more pages than are read. If it stays, report it in the issues of this repository, without bank data or tokens. |
+| `the answer of the service cannot be used` | The answer is incomplete, repeats itself or is not in the expected form. Nothing of that account or connection is read. | Try later. With many `window_days` or `long_window_days`, use fewer of both: an account may have more pages than are read. If it stays, report it in the issues of this repository, without bank data or tokens. |
 | `an amount is not a number that can be held exactly in cents` | An amount has more than two decimals or is too large. The account is not read. | Report it in the issues of this repository, without the real amount. |
 | `the service does not list it` | The tokens do not read this account. | Run `accounts`, then correct `akahu_id` or the account at Akahu. |
 | `... are one account and both are configured` | The old and the new id of a moved account are both in the file. | Remove one. |
-| `not tried, the run has ended` | The ten minutes passed or the run was stopped. | Run it again. Fewer `window_days` make it shorter. |
+| `not tried, the run has ended` | The ten minutes passed or the run was stopped. | Run it again. Fewer `window_days` and `long_window_days` make it shorter. |
 
 `accounts` says on its normal output when an account in the file is not listed,
 or is in the file under both its old and its new id, and exits with 1.
 
 An account that is not in NZD is `skipped`, which is not a failure.
+
+### Sending, with `run`
+
+These do not end the program. The next run tries again.
+
+| Message | What to do |
+|---|---|
+| `nothing is sent: the certificate authority of the platform ...`, `... the platform's certificate authority holds no certificate`, `... core secret ...` or `... 43 printable ...` | Correct the file that `core` names and let user 65532 read it. |
+| `nothing is sent: platform: no address of "accounting" ...` | Check `core.address`, `core.ca_file` and the secret, and that the core grants this caller something at accounting. |
+| `... accounting answered FailedPrecondition NOT_BOUND` | Bind the bank account to the feed in accounting. |
+| `... accounting answered NotFound UNKNOWN_ACCOUNT` | Check `bank_account_id` and `tenant`. |
+| `... accounting answered ... CURRENCY_MISMATCH` | The bank account in accounting is not in NZD. Feed one that is. |
+| `... accounting answered ... CLOCK_AHEAD` or `STALE_PULL` | Check the clock of the host, and that only one `run` uses this configuration. A clock that was set back must pass the time of the last stored request. |
+| `... accounting answered ...` with another reason | See the refusals in [the contract](../contract/docs/plugins/bank.md). |
+| `... platform: no token of the core for ...` | Check that the grant holds `accounting.bank_lines` for that tenant. |

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/magntre/bank-feed-akahu/internal/akahu"
 	"github.com/magntre/bank-feed-akahu/internal/config"
@@ -17,6 +18,16 @@ const (
 )
 
 func (c commands) check(ctx context.Context, settings config.Config) int {
+	return c.eachAccount(ctx, settings, func(config.Account) int { return settings.Days },
+		func(_ context.Context, _ config.Connection, _ config.Account, statement feed.Statement, _ time.Time) error {
+			c.show(statement)
+			return nil
+		})
+}
+
+type handling func(ctx context.Context, connection config.Connection, account config.Account, statement feed.Statement, read time.Time) error
+
+func (c commands) eachAccount(ctx context.Context, settings config.Config, days func(config.Account) int, handle handling) int {
 	anywhere := configuredAnywhere(settings)
 	return c.eachConnection(ctx, settings, func(connection config.Connection, tokens akahu.Tokens, listed []akahu.Account) bool {
 		fmt.Fprintf(c.out, "connection %q, tenant %q\n", connection.Name, connection.Tenant)
@@ -31,10 +42,11 @@ func (c commands) check(ctx context.Context, settings config.Config) int {
 				fmt.Fprintf(c.out, "    skipped: only %s accounts are read\n", currency)
 				continue
 			}
-			var statement feed.Statement
 			if err == nil {
-				window := feed.Window{Now: c.now(), Zone: settings.Zone, Days: settings.Days}
-				statement, err = feed.Read(ctx, c.client, tokens, account, window)
+				window := feed.Window{Now: c.now(), Zone: settings.Zone, Days: days(configured)}
+				err = c.oneAccount(ctx, tokens, account, window, func(ctx context.Context, statement feed.Statement) error {
+					return handle(ctx, connection, configured, statement, window.Now)
+				})
 			}
 			if err != nil {
 				fmt.Fprintf(c.errors, "connection %q, tenant %q, account %s: %v\n",
@@ -44,9 +56,7 @@ func (c commands) check(ctx context.Context, settings config.Config) int {
 					c.reportNotTried(connection, connection.Accounts[position+1:])
 					return false
 				}
-				continue
 			}
-			c.show(statement)
 		}
 		return usable
 	})
@@ -85,4 +95,15 @@ func (c commands) show(statement feed.Statement) {
 	for _, line := range statement.Lines[max(0, len(statement.Lines)-shownLines):] {
 		fmt.Fprintf(c.out, "      %s  %s  %q\n", line.Date, line.Amount, line.Description)
 	}
+}
+
+func (c commands) oneAccount(ctx context.Context, tokens akahu.Tokens, account akahu.Account, window feed.Window,
+	handle func(context.Context, feed.Statement) error) error {
+	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
+	defer cancel()
+	statement, err := feed.Read(ctx, c.client, tokens, account, window)
+	if err != nil {
+		return err
+	}
+	return handle(ctx, statement)
 }

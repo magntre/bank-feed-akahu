@@ -2,11 +2,6 @@ package send_test
 
 import (
 	"context"
-	"crypto"
-	"crypto/mldsa"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -21,6 +16,7 @@ import (
 	"github.com/magntre/bank-feed-akahu/internal/money"
 	"github.com/magntre/bank-feed-akahu/internal/platform"
 	"github.com/magntre/bank-feed-akahu/internal/send"
+	"github.com/magntre/bank-feed-akahu/internal/testpki"
 	platformv1 "github.com/magntre/core/gen/magntre/platform/v1"
 	"github.com/magntre/core/tlsprofile"
 	"google.golang.org/grpc"
@@ -53,39 +49,6 @@ func (w *waits) Wait(_ context.Context, delay time.Duration) error {
 	return w.ended
 }
 
-func certificates(t *testing.T) (tls.Certificate, *x509.CertPool) {
-	t.Helper()
-	newKey := func() crypto.Signer {
-		key, err := mldsa.GenerateKey(mldsa.MLDSA87())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return key
-	}
-	certify := func(template, parent *x509.Certificate, key, signer crypto.Signer) *x509.Certificate {
-		template.NotBefore, template.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
-		if parent == nil {
-			parent = template
-		}
-		der, err := x509.CreateCertificate(rand.Reader, template, parent, key.Public(), signer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		parsed, err := x509.ParseCertificate(der)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return parsed
-	}
-	authorityKey, key := newKey(), newKey()
-	authority := certify(&x509.Certificate{IsCA: true, BasicConstraintsValid: true}, nil, authorityKey, authorityKey)
-	leaf := certify(&x509.Certificate{DNSNames: []string{"localhost"}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}},
-		authority, key, authorityKey)
-	pool := x509.NewCertPool()
-	pool.AddCert(authority)
-	return tls.Certificate{Certificate: [][]byte{leaf.Raw}, PrivateKey: key}, pool
-}
-
 type accounting struct {
 	stand    *fakeaccounting.Server
 	sender   send.Sender
@@ -111,8 +74,9 @@ func start(t *testing.T) *accounting {
 	built.stand = fakeaccounting.New(func() time.Time { return now }, caller,
 		fakeaccounting.Account{Tenant: "tenant", ID: bankAccount, Currency: "NZD", BoundTo: "feed"})
 
-	certificate, roots := certificates(t)
-	settings, err := tlsprofile.Server(certificate, roots)
+	authority := testpki.New(t)
+	roots := authority.Pool
+	settings, err := tlsprofile.Server(authority.Server, roots)
 	if err != nil {
 		t.Fatal(err)
 	}

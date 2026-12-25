@@ -20,12 +20,14 @@ type bankSource interface {
 }
 
 type commands struct {
-	connect func(*x509.CertPool) bankSource
-	client  bankSource
-	read    fileReader
-	now     func() time.Time
-	out     io.Writer
-	errors  io.Writer
+	platform platformConnector
+	wait     func(context.Context, time.Duration) error
+	connect  func(*x509.CertPool) bankSource
+	client   bankSource
+	read     fileReader
+	now      func() time.Time
+	out      io.Writer
+	errors   io.Writer
 }
 
 type visit func(connection config.Connection, tokens akahu.Tokens, listed []akahu.Account) (usable bool)
