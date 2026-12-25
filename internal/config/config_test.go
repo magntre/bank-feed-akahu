@@ -9,7 +9,7 @@ const connection = `{"name": "a", "tenant": "t", "app_token_file": "app", "user_
  "accounts": [{"akahu_id": "acc_1", "bank_account_id": "b1"}]}`
 
 func wrap(connections ...string) []byte {
-	return []byte(`{"connections": [` + strings.Join(connections, ",") + `]}`)
+	return []byte(`{"time_zone": "Pacific/Auckland", "connections": [` + strings.Join(connections, ",") + `]}`)
 }
 
 func TestParsePlacesRelativeTokenFilesBesideTheConfiguration(t *testing.T) {
@@ -46,6 +46,11 @@ func TestParseRefuses(t *testing.T) {
 		"no token file":        {change(`"app"`, `""`), "both token files"},
 		"account id with path": {change(`"acc_1"`, `"acc_1/../x"`), "account 1: akahu_id is not"},
 		"no bank account":      {change(`"b1"`, `""`), "no bank_account_id"},
+		"no time zone":         {[]byte(strings.Replace(string(wrap(connection)), "Pacific/Auckland", "", 1)), "must name a time zone"},
+		"the zone of the host": {[]byte(strings.Replace(string(wrap(connection)), "Pacific/Auckland", "Local", 1)), "must name a time zone"},
+		"unknown time zone":    {[]byte(strings.Replace(string(wrap(connection)), "Pacific/Auckland", "Nowhere/Here", 1)), "not a known"},
+		"no window":            {[]byte(strings.Replace(string(wrap(connection)), "{", `{"window_days": 0, `, 1)), "window_days"},
+		"window too long":      {[]byte(strings.Replace(string(wrap(connection)), "{", `{"window_days": 731, `, 1)), "window_days"},
 		"account twice":        {wrap(connection, strings.Replace(other, "b1", "b2", 1)), "configured twice"},
 		"bank account twice":   {wrap(connection, strings.Replace(other, "acc_1", "acc_2", 1)), "which another account feeds"},
 	}
@@ -57,5 +62,18 @@ func TestParseRefuses(t *testing.T) {
 				t.Errorf("error %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+func TestParseSetsTheWindow(t *testing.T) {
+	parsed, err := Parse(wrap(connection), ".")
+	if err != nil || parsed.Days != 30 || parsed.Zone.String() != "Pacific/Auckland" {
+		t.Errorf("window %d in %v, error %v", parsed.Days, parsed.Zone, err)
+	}
+
+	parsed, err = Parse([]byte(strings.Replace(string(wrap(connection)), "{", `{"window_days": 730, `, 1)), ".")
+
+	if err != nil || parsed.Days != 730 {
+		t.Errorf("window %d, error %v", parsed.Days, err)
 	}
 }
