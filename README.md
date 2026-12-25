@@ -6,7 +6,8 @@ bank accounts from Akahu and hands them to accounting through its general
 no screens.
 
 Status: early development. It lists your accounts at Akahu, reads their lines to
-show them to you, and sends nothing yet. See [docs/configuration.md](docs/configuration.md).
+show them to you, and sends nothing yet. To set it up and run it, see
+[docs/operating.md](docs/operating.md).
 
 ## Your own agreement with Akahu
 
