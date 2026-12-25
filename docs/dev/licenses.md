@@ -30,6 +30,14 @@ license that is not approved, a direct module without a reason and any
 | google.golang.org/grpc | v1.86.0 | Apache-2.0 | the platform speaks gRPC |
 | google.golang.org/protobuf | v1.36.12 | BSD-3-Clause | the messages of the platform's API |
 
+## Notices in the image
+
+The image carries the program's licence as `/LICENSE`, the licence and notice
+files of Go under `/notices/go`, and those of every module linked into the
+program under `/notices/<module>@<version>`. `cmd/notices` copies them while the
+image is built. The build and `./dev check` fail when one of them has no licence
+file at its root.
+
 ## Copied code
 
 Code taken from another project, with the license it came under.
