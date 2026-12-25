@@ -10,6 +10,17 @@ RUN go mod download
 COPY . .
 RUN go build -trimpath -buildvcs=false -o /bank-feed-akahu ./cmd/bank-feed-akahu
 
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS peer
+COPY scripts/handshake-server.js /server.js
+ENTRYPOINT ["node", "/server.js"]
+
+FROM build AS handshake-build
+RUN go test -c -o /handshake.test ./internal/platform
+
+FROM scratch AS handshake
+COPY --from=handshake-build /handshake.test /
+ENTRYPOINT ["/handshake.test"]
+
 FROM build AS fake-build
 RUN go build -trimpath -buildvcs=false -o /fake-provider ./cmd/fake-provider
 

@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"fmt"
 	"go/parser"
@@ -65,7 +66,9 @@ func certify(t *testing.T, template *x509.Certificate, issuer *authority, key cr
 func newAuthority(t *testing.T) *authority {
 	t.Helper()
 	key := newKey(t)
-	certificate := certify(t, &x509.Certificate{IsCA: true, BasicConstraintsValid: true}, nil, key)
+	certificate := certify(t, &x509.Certificate{
+		Subject: pkix.Name{CommonName: "test authority"}, IsCA: true, BasicConstraintsValid: true,
+	}, nil, key)
 	pool := x509.NewCertPool()
 	pool.AddCert(certificate)
 	return &authority{certificate, key, pool}

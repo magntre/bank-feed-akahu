@@ -9,7 +9,8 @@ the Compose plugin.
 `./dev <tool> [args...]` runs the `go` or `check` service from `compose.yaml`,
 building its image first when a pin has changed. The repository is mounted
 read-write at `/work`, except `.git`, `.github`, `compose.yaml`, `dev`,
-`Dockerfile`, `.dockerignore`, `scripts/image.sh`, `.claude` and `.review`,
+`Dockerfile`, `.dockerignore`, `scripts/image.sh`, `scripts/handshake.sh`,
+`scripts/handshake-server.js`, `.claude` and `.review`,
 which are read-only because the host runs or trusts them. `./dev` reads no
 `.env` file, so that code in a container cannot write one that chooses what the
 next run mounts.
@@ -37,6 +38,20 @@ The fake (`cmd/fake-provider`, the `fake` stage of `Dockerfile`) serves invented
 accounts under the provider's host name on a network without a route out. It makes
 its own certificate authority at start and writes the certificate, the
 configuration and the invented tokens to a volume that the script removes.
+
+## Handshake with another TLS library
+
+    sh scripts/handshake.sh
+
+starts a server on another TLS library, with ML-DSA-87 certificates, on a network
+without a route out, and connects to it with the platform client's TLS settings.
+It expects the failure behind
+[ADR 0001](../architecture/adr/0001-one-small-go-program.md) (golang/go issue
+84060): the server finds no signature algorithm that both sides accept. The
+server first connects to itself, so the failure is not one of its certificates
+or settings. Its test in `internal/platform` is skipped by `./dev check`.
+When a Go release mends this, the script fails and says so: turn the test into
+one that expects success. `scripts/image.sh` runs it too, so CI does.
 
 ## Vulnerability scan
 

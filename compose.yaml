@@ -15,6 +15,8 @@ services:
       - ./Dockerfile:/work/Dockerfile:ro
       - ./.dockerignore:/work/.dockerignore:ro
       - ./scripts/image.sh:/work/scripts/image.sh:ro
+      - ./scripts/handshake.sh:/work/scripts/handshake.sh:ro
+      - ./scripts/handshake-server.js:/work/scripts/handshake-server.js:ro
       - ./.claude:/work/.claude:ro
       - ./.review:/work/.review:ro
       - ${MAGNTRE_GO_MOD_DIR:-go-mod}:/go/pkg/mod
