@@ -34,6 +34,10 @@ What the feed sends to accounting is defined in
 is committed in `gen/`, is not edited by hand, and `./dev check` fails when it is
 not what `buf` makes of the copy.
 
+`internal/fakeaccounting` is a stand-in that follows the written behaviour, for
+tests. It stores in memory and never answers `held` or `before_start`, which
+depend on what a user of the accounting system has done.
+
 ## Image
 
     sh scripts/image.sh
