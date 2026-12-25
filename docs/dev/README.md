@@ -1,0 +1,54 @@
+# Development tooling
+
+Tools run in containers, never directly on the host. Requirements: Docker with
+the Compose plugin.
+
+    ./dev check            format, modules, vet, build and tests
+    ./dev go test ./...    any go command
+
+`./dev <tool> [args...]` runs the `go` or `check` service from `compose.yaml`,
+building its image first when a pin has changed. The repository is mounted
+read-write at `/work`, except `.git`, `.github`, `compose.yaml`, `dev`,
+`Dockerfile`, `.dockerignore`, `scripts/image.sh`, `.claude` and `.review`,
+which are read-only because the host runs or trusts them. `./dev` reads no
+`.env` file, so that code in a container cannot write one that chooses what the
+next run mounts.
+
+## Pins
+
+`Dockerfile` is the only source of the Go toolchain: the image is on a `FROM`
+line, pinned by tag and digest, and `GOTOOLCHAIN=local` stops Go from
+downloading another toolchain. To move to a new Go release, change the tag, the
+digest and the `go` line of `go.mod` in one pull request. `./dev check` fails
+when the three do not name one release. It cannot tell whether a digest is the
+right one for its tag, so a reviewer checks that. A Go security release is taken
+up promptly. At every release, look at whether it lets the feed connect to
+accounting ([ADR 0001](../architecture/adr/0001-one-small-go-program.md)).
+
+## Image
+
+    sh scripts/image.sh
+
+builds the image and checks that the program in it starts. It runs on the host,
+as `./dev` does, because it drives Docker.
+
+## Vulnerability scan
+
+    ./dev go tool govulncheck -show verbose -test ./...
+
+The scanner looks up the modules and the standard library in the Go team's
+database of advisories, which it reads from vuln.go.dev. It exits with 3 when the
+code reaches a vulnerable symbol: update the module, or the Go release.
+
+## CI
+
+A run stays within two minutes. A change that adds noticeable time says why in
+its pull request. `build` runs `./dev check`, `image` runs `scripts/image.sh`,
+and `scan` is the vulnerability scan, which also runs once a day on `main` and
+is not a required check.
+
+## Testing
+
+Unit tests first. A test that starts a process or opens a socket is only for
+what nothing else can show. `./dev check` runs every test each time and reuses
+no earlier result, because a test can depend on the clock or on random input.

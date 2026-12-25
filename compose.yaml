@@ -1,0 +1,36 @@
+name: magntre-bank-feed-akahu
+
+services:
+  go:
+    build:
+      context: .
+      target: tools
+    working_dir: /work
+    volumes:
+      - .:/work
+      - ./.git:/work/.git:ro
+      - ./.github:/work/.github:ro
+      - ./compose.yaml:/work/compose.yaml:ro
+      - ./dev:/work/dev:ro
+      - ./Dockerfile:/work/Dockerfile:ro
+      - ./.dockerignore:/work/.dockerignore:ro
+      - ./scripts/image.sh:/work/scripts/image.sh:ro
+      - ./.claude:/work/.claude:ro
+      - ./.review:/work/.review:ro
+      - ${MAGNTRE_GO_MOD_DIR:-go-mod}:/go/pkg/mod
+      - ${MAGNTRE_GO_BUILD_DIR:-go-build}:/root/.cache/go-build
+    environment:
+      GOTOOLCHAIN: local
+      GOWORK: "off"
+      GOFLAGS: -buildvcs=false
+      GOTELEMETRY: "off"
+    entrypoint: ["go"]
+
+  check:
+    extends:
+      service: go
+    entrypoint: ["sh", "scripts/check.sh"]
+
+volumes:
+  go-mod:
+  go-build:
