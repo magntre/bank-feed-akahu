@@ -3,28 +3,36 @@
 Tools run in containers, never directly on the host. Requirements: Docker with
 the Compose plugin.
 
-    ./dev check            format, modules, vet, build and tests
+    ./dev check            format, contract, generated code, modules, vet, build and tests
     ./dev go test ./...    any go command
+    ./dev buf generate     make gen/ from the contract again
 
-`./dev <tool> [args...]` runs the `go` or `check` service from `compose.yaml`,
+`./dev <tool> [args...]` runs the `go`, `check` or `buf` service from `compose.yaml`,
 building its image first when a pin has changed. The repository is mounted
 read-write at `/work`, except `.git`, `.github`, `compose.yaml`, `dev`,
 `Dockerfile`, `.dockerignore`, `scripts/image.sh`, `scripts/handshake.sh`,
-`scripts/handshake-server.js`, `.claude` and `.review`,
+`scripts/handshake-server.js`, `contract`, `.claude` and `.review`,
 which are read-only because the host runs or trusts them. `./dev` reads no
 `.env` file, so that code in a container cannot write one that chooses what the
 next run mounts.
 
 ## Pins
 
-`Dockerfile` is the only source of the Go toolchain: the image is on a `FROM`
-line, pinned by tag and digest, and `GOTOOLCHAIN=local` stops Go from
+`Dockerfile` is the only source of the Go toolchain and of `buf`: each image is on
+a `FROM` line, pinned by tag and digest, and `GOTOOLCHAIN=local` stops Go from
 downloading another toolchain. To move to a new Go release, change the tag, the
 digest and the `go` line of `go.mod` in one pull request. `./dev check` fails
 when the three do not name one release. It cannot tell whether a digest is the
 right one for its tag, so a reviewer checks that. A Go security release is taken
 up promptly. At every release, look at whether it lets the feed connect to
 accounting ([ADR 0001](../architecture/adr/0001-one-small-go-program.md)).
+
+## The contract
+
+What the feed sends to accounting is defined in
+[`contract/`](../../contract/README.md), a pinned copy. The Go code made from it
+is committed in `gen/`, is not edited by hand, and `./dev check` fails when it is
+not what `buf` makes of the copy.
 
 ## Image
 

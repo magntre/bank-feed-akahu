@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package magntre.bank.v1;
+
+service BankService {
+  rpc ImportLines(ImportLinesRequest) returns (ImportLinesResponse);
+}
+
+message ImportLinesRequest {
+  string bank_account_id = 1;
+  string from_date = 2;
+  string to_date = 3;
+  string pulled_at = 4;
+  repeated Line lines = 5;
+  PendingLines pending = 6;
+  Balance balance = 7;
+}
+
+message Money {
+  string amount = 1;
+  string currency = 2;
+}
+
+message Line {
+  string id = 1;
+  optional string previous_id = 2;
+  string date = 3;
+  Money amount = 4;
+  string description = 5;
+}
+
+message PendingLines {
+  repeated PendingLine lines = 1;
+}
+
+message PendingLine {
+  string date = 1;
+  Money amount = 2;
+  string description = 3;
+}
+
+message Balance {
+  Money amount = 1;
+  string as_of = 2;
+}
+
+message ImportLinesResponse {
+  uint32 added = 1;
+  uint32 known = 2;
+  uint32 changed = 3;
+  uint32 held = 4;
+  uint32 before_start = 5;
+  uint32 gone = 6;
+}
