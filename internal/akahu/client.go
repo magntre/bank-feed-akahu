@@ -3,6 +3,7 @@ package akahu
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -56,8 +57,11 @@ func NewClient(doer Doer, waiter Waiter) *Client {
 	return &Client{doer: doer, waiter: waiter}
 }
 
-func NewHTTPClient() *http.Client {
+func NewHTTPClient(roots *x509.CertPool) *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{RootCAs: roots}
 	return &http.Client{
+		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }

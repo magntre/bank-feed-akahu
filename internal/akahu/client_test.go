@@ -3,6 +3,7 @@ package akahu
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -191,12 +192,6 @@ func TestARequestIsBoundInTime(t *testing.T) {
 	}
 }
 
-func TestHTTPClientKeepsTheStandardTransport(t *testing.T) {
-	if transport := NewHTTPClient().Transport; transport != nil {
-		t.Errorf("transport %#v, so the standard verification of certificates may be changed", transport)
-	}
-}
-
 func TestAccountsNamesTheEndOfTheRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -217,7 +212,7 @@ func (send transport) RoundTrip(request *http.Request) (*http.Response, error) {
 
 func TestHTTPClientFollowsNoRedirect(t *testing.T) {
 	var hosts []string
-	client := NewHTTPClient()
+	client := NewHTTPClient(x509.NewCertPool())
 	client.Transport = transport(func(request *http.Request) (*http.Response, error) {
 		hosts = append(hosts, request.URL.Host)
 		header := http.Header{"Location": {"https://elsewhere.invalid/"}}

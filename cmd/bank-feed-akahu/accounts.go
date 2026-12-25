@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
 	"io"
 	"strings"
@@ -19,11 +20,12 @@ type bankSource interface {
 }
 
 type commands struct {
-	client bankSource
-	read   fileReader
-	now    func() time.Time
-	out    io.Writer
-	errors io.Writer
+	connect func(*x509.CertPool) bankSource
+	client  bankSource
+	read    fileReader
+	now     func() time.Time
+	out     io.Writer
+	errors  io.Writer
 }
 
 type visit func(connection config.Connection, tokens akahu.Tokens, listed []akahu.Account) (usable bool)
