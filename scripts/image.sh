@@ -70,3 +70,5 @@ if [ "$status" -ne 2 ]; then
 fi
 expect '/etc/ssl/certs/ca-certificates.crt cannot be read'
 echo "the program in the image reads the fake provider"
+
+sh scripts/handshake.sh
