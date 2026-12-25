@@ -11,7 +11,7 @@ import (
 	"github.com/magntre/bank-feed-akahu/internal/akahu"
 )
 
-const configuration = `{"connections": [
+const configuration = `{"time_zone": "Pacific/Auckland", "connections": [
   {"name": "first", "tenant": "tenant-one", "app_token_file": "first.app", "user_token_file": "first.user",
    "accounts": [{"akahu_id": "acc_old", "bank_account_id": "bank-one"},
                 {"akahu_id": "acc_missing", "bank_account_id": "bank-two"}]},
@@ -22,6 +22,14 @@ type sourceFunc func(akahu.Tokens) ([]akahu.Account, error)
 
 func (source sourceFunc) Accounts(_ context.Context, tokens akahu.Tokens) ([]akahu.Account, error) {
 	return source(tokens)
+}
+
+func (sourceFunc) Transactions(context.Context, akahu.Tokens, string, time.Time, time.Time) ([]akahu.Transaction, error) {
+	return nil, nil
+}
+
+func (sourceFunc) Pending(context.Context, akahu.Tokens, string) ([]akahu.Transaction, error) {
+	return nil, nil
 }
 
 func files(contents map[string]string) fileReader {
@@ -37,7 +45,7 @@ func files(contents map[string]string) fileReader {
 func runWith(t *testing.T, contents map[string]string, source sourceFunc, arguments ...string) (int, string, string) {
 	t.Helper()
 	var out, errors strings.Builder
-	code := run(t.Context(), arguments, lister{client: source, read: files(contents), out: &out, errors: &errors})
+	code := run(t.Context(), arguments, commands{client: source, read: files(contents), out: &out, errors: &errors})
 	return code, out.String(), errors.String()
 }
 
@@ -171,7 +179,7 @@ func TestAccountsSaysWhatItDidNotTry(t *testing.T) {
 	var out, errors strings.Builder
 	read := files(map[string]string{"dir/config.json": configuration})
 
-	code := run(ctx, []string{"accounts", "dir/config.json"}, lister{read: read, out: &out, errors: &errors})
+	code := run(ctx, []string{"accounts", "dir/config.json"}, commands{read: read, out: &out, errors: &errors})
 
 	if code != exitFailed || strings.Count(errors.String(), "not tried") != 2 {
 		t.Errorf("code %d, errors %q", code, errors.String())

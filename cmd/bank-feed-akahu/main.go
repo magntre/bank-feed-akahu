@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/magntre/bank-feed-akahu/internal/akahu"
 	"github.com/magntre/bank-feed-akahu/internal/config"
@@ -20,7 +21,8 @@ const (
 	usage = `usage: bank-feed-akahu <command> <configuration file>
 
 commands:
-  accounts  list the accounts of each connection, sending nothing`
+  accounts  list the accounts of each connection, sending nothing
+  check     read each configured account and show what was found, sending nothing`
 	runTimeout = 10 * time.Minute
 
 	exitFailed = 1
@@ -43,24 +45,27 @@ func (timer) Wait(ctx context.Context, duration time.Duration) error {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	client := akahu.NewClient(akahu.NewHTTPClient(), timer{})
-	code := run(ctx, os.Args[1:], lister{client: client, read: os.ReadFile, out: os.Stdout, errors: os.Stderr})
+	code := run(ctx, os.Args[1:], commands{
+		client: client, read: os.ReadFile, now: time.Now, out: os.Stdout, errors: os.Stderr,
+	})
 	stop()
 	os.Exit(code)
 }
 
-func run(ctx context.Context, arguments []string, accounts lister) int {
-	if len(arguments) != 2 || arguments[0] != "accounts" {
-		fmt.Fprintln(accounts.errors, usage)
+func run(ctx context.Context, arguments []string, program commands) int {
+	known := map[string]func(context.Context, config.Config) int{"accounts": program.accounts, "check": program.check}
+	if len(arguments) != 2 || known[arguments[0]] == nil {
+		fmt.Fprintln(program.errors, usage)
 		return exitUsage
 	}
-	settings, err := readConfig(accounts.read, arguments[1])
+	settings, err := readConfig(program.read, arguments[1])
 	if err != nil {
-		fmt.Fprintln(accounts.errors, err)
+		fmt.Fprintln(program.errors, err)
 		return exitUsage
 	}
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
-	return accounts.list(ctx, settings)
+	return known[arguments[0]](ctx, settings)
 }
 
 func readConfig(read fileReader, path string) (config.Config, error) {

@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/magntre/bank-feed-akahu/internal/money"
 )
 
 const (
@@ -61,20 +63,33 @@ func NewHTTPClient() *http.Client {
 }
 
 type envelope[T any] struct {
-	Success bool `json:"success"`
-	Items   *[]T `json:"items"`
+	Success bool    `json:"success"`
+	Items   *[]T    `json:"items"`
+	Cursor  *cursor `json:"cursor"`
 }
 
 func getItems[T any](ctx context.Context, client *Client, tokens Tokens, path string) ([]T, error) {
-	body, err := client.get(ctx, tokens, path)
+	answer, err := getEnvelope[T](ctx, client, tokens, path)
 	if err != nil {
 		return nil, err
 	}
-	var answer envelope[T]
-	if err := json.Unmarshal(body, &answer); err != nil || !answer.Success || answer.Items == nil {
-		return nil, ErrBadAnswer
-	}
 	return *answer.Items, nil
+}
+
+func getEnvelope[T any](ctx context.Context, client *Client, tokens Tokens, path string) (envelope[T], error) {
+	var answer envelope[T]
+	body, err := client.get(ctx, tokens, path)
+	if err != nil {
+		return answer, err
+	}
+	err = json.Unmarshal(body, &answer)
+	if errors.Is(err, money.ErrInexact) {
+		return answer, fmt.Errorf("%w: %w", ErrBadAnswer, money.ErrInexact)
+	}
+	if err != nil || !answer.Success || answer.Items == nil {
+		return answer, ErrBadAnswer
+	}
+	return answer, nil
 }
 
 func (c *Client) get(ctx context.Context, tokens Tokens, path string) ([]byte, error) {

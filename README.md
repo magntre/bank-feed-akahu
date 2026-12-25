@@ -5,8 +5,8 @@ bank accounts from Akahu and hands them to accounting through its general
 `ImportLines` method. It is one small program with no listener, no database and
 no screens.
 
-Status: early development. It lists your accounts at Akahu and sends nothing
-yet. See [docs/configuration.md](docs/configuration.md).
+Status: early development. It lists your accounts at Akahu, reads their lines to
+show them to you, and sends nothing yet. See [docs/configuration.md](docs/configuration.md).
 
 ## Your own agreement with Akahu
 

@@ -2,6 +2,7 @@ package akahu
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"regexp"
 )
 
@@ -22,7 +23,8 @@ type Account struct {
 }
 
 type Balance struct {
-	Currency string `json:"currency"`
+	Currency string         `json:"currency"`
+	Current  jsontext.Value `json:"current"`
 }
 
 func (c *Client) Accounts(ctx context.Context, tokens Tokens) ([]Account, error) {

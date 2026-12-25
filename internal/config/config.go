@@ -5,12 +5,22 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/magntre/bank-feed-akahu/internal/akahu"
 )
 
+const (
+	defaultWindowDays = 30
+	maxWindowDays     = 730
+)
+
 type Config struct {
-	Connections []Connection `json:"connections"`
+	TimeZone    string         `json:"time_zone"`
+	WindowDays  *int           `json:"window_days"`
+	Connections []Connection   `json:"connections"`
+	Zone        *time.Location `json:"-"`
+	Days        int            `json:"-"`
 }
 
 type Connection struct {
@@ -34,12 +44,33 @@ func Parse(data []byte, directory string) (Config, error) {
 	if err := parsed.check(); err != nil {
 		return Config{}, err
 	}
+	if err := parsed.setWindow(); err != nil {
+		return Config{}, err
+	}
 	for i := range parsed.Connections {
 		connection := &parsed.Connections[i]
 		connection.AppTokenFile = within(directory, connection.AppTokenFile)
 		connection.UserTokenFile = within(directory, connection.UserTokenFile)
 	}
 	return parsed, nil
+}
+
+func (c *Config) setWindow() error {
+	if c.TimeZone == "" || c.TimeZone == "Local" {
+		return errors.New("time_zone must name a time zone, such as Pacific/Auckland")
+	}
+	zone, err := time.LoadLocation(c.TimeZone)
+	if err != nil {
+		return fmt.Errorf("time_zone %q is not a known time zone", c.TimeZone)
+	}
+	c.Zone, c.Days = zone, defaultWindowDays
+	if c.WindowDays != nil {
+		c.Days = *c.WindowDays
+	}
+	if c.Days < 1 || c.Days > maxWindowDays {
+		return fmt.Errorf("window_days is not 1 to %d", maxWindowDays)
+	}
+	return nil
 }
 
 func within(directory, path string) string {
