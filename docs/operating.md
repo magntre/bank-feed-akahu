@@ -92,10 +92,7 @@ read again for each run, and relative paths start as those of the token files do
 `ca_file` holds certificates in PEM. `secret_file` holds the secret alone, 43
 printable ASCII characters.
 
-At the core, register the feed as a caller with a secret and grant it the scope
-`accounting.bank_lines` of accounting for each tenant in the file. In
-accounting, bind each bank account to the feed before its first run. The core
-tells the feed where accounting is.
+The core tells the feed where accounting is, so the file names no address of it.
 
 `long_window_days` is how many days the first run reads, and one run every 30
 days after that, to catch late changes: from `window_days` to 730, and when it
@@ -125,6 +122,44 @@ Pending lines with a zero amount, or more than one request holds, are not sent,
 and it says how many. A long range goes in several requests of whole days: when
 one fails, the dates before it may already be stored, and no counts are printed
 for that account. The next run sends them all again.
+
+## Connecting it
+
+First set up the core and accounting as their own guides say: accounting serves
+feeds with `listen`, and the core lists it as the target `accounting`, which has
+the scope `accounting.bank_lines`. Then:
+
+1. Make a secret for the feed, as the core's guide says under Credentials, and
+   add the feed to the core's configuration: a caller with a name of your choice,
+   the digest of the secret, and one grant that lists each tenant of your file.
+
+       {"target": "accounting", "tenants": ["example-tenant"], "scopes": ["accounting.bank_lines"]}
+
+   Put the secret in `secret_file`, delete other copies and have the core
+   read its configuration again, as its guide says under Reloading.
+2. In accounting, bind each bank account to that name, before the first run:
+   `bank feed --tenant <tenant> --account <code> --sub <name>`. `<code>` is
+   the code of the account in accounting and `<name>` the caller's name of
+   step 1. It prints the `bank_account_id` for your file.
+3. Fill in the file, its `core` block included, run `accounts` and `check`, and compare the signs with your
+   bank.
+4. Start `run`, read its log, and look at what arrived with accounting's
+   `bank lines --tenant <tenant> --account <code>`.
+
+### Moving an account to this feed, or from it
+
+An account takes lines from one feed. To change which, stop the old one, remove
+its binding with `bank feed --tenant <tenant> --account <code> --unbind`, then
+bind the new one and put the id that is printed in `bank_account_id`. Unbinding
+forgets the pending lines, the balance and the time of the last pull of the old
+feed. Its settled lines stay. Where this feed takes over, its first run
+reads `long_window_days`: let that reach back to the last run of the old one,
+or the dates between are not read.
+
+A line of the new feed with the date and amount of one that the old feed or a
+statement file already brought is held: it is left out of the accounts, so that
+it is not counted twice. Say in accounting which it is, with `bank same` or `bank different`, as its guide says. `bank same`
+cannot be undone.
 
 ## Certificate authorities
 
@@ -259,4 +294,5 @@ These do not end the program. The next run tries again.
 | `... accounting answered ... CURRENCY_MISMATCH` | The bank account in accounting is not in NZD. Feed one that is. |
 | `... accounting answered ... CLOCK_AHEAD` or `STALE_PULL` | Check the clock of the host, and that only one `run` uses this configuration. A clock that was set back must pass the time of the last stored request. |
 | `... accounting answered ...` with another reason | See the refusals in [the contract](../contract/docs/plugins/bank.md). |
+| `... feed: <date> holds more than 1000 lines` | Nothing of the account is sent while `window_days` or `long_window_days` reaches that day; `check` does not show this. Lower both until the window, counted back from today, starts after it, and start `run` again. Where no allowed window starts after the day, since `window_days` must cover more than `interval_hours`, wait until the day is older. Bring the dates that the feed then no longer reads into accounting from a statement file, with its `bank import`. |
 | `... platform: no token of the core for ...` | Check that the grant holds `accounting.bank_lines` for that tenant. |
