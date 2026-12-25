@@ -10,6 +10,13 @@ RUN go mod download
 COPY . .
 RUN go build -trimpath -buildvcs=false -o /bank-feed-akahu ./cmd/bank-feed-akahu
 
+FROM build AS fake-build
+RUN go build -trimpath -buildvcs=false -o /fake-provider ./cmd/fake-provider
+
+FROM scratch AS fake
+COPY --from=fake-build /fake-provider /
+ENTRYPOINT ["/fake-provider"]
+
 FROM scratch
 COPY --from=build /bank-feed-akahu /src/LICENSE /
 USER 65532:65532

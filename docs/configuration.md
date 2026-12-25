@@ -62,13 +62,39 @@ command says to reconnect: check that each is in its own file and still valid.
 
 A token file holds one token and nothing else. A relative path starts
 at the folder of the configuration file. Both files are read at each run. Keep
-them outside any repository, readable only by whoever runs the program. A
-message about a token file does not repeat its path.
+them outside any repository, readable only by the user the program runs as,
+which in the image is 65532. A message about a token file does not repeat its
+path.
 
 `accounts` may be empty until you have the ids. An `akahu_id` is 1 to 128 letters,
 digits or underscores. One account feeds one bank account. When Akahu
 moves an account to open banking it gets a new id; the old one in this file
 still finds it.
 
-The program trusts the certificate authorities of the system it runs on. The
-image does not carry any yet, so the program in it cannot reach Akahu.
+## Certificate authorities
+
+The image carries none. Mount the list of the host, read-only, where the program
+reads it: `/etc/ssl/certs/ca-certificates.crt`. When it is missing or holds no
+certificate, the program names that path and exits with 2. It uses the list for
+Akahu only. The host's updates keep it current, and an authority that you added
+to the host is trusted for Akahu too.
+
+Each run reads the list at its start. Where the host keeps it at that same path,
+mount the folder: a file that the host replaces is then seen through the mount,
+which a mount of the single file does not do.
+
+    docker build -t bank-feed-akahu .
+    docker run --rm -v /etc/ssl/certs:/etc/ssl/certs:ro -v "$PWD/config:/config:ro" \
+      bank-feed-akahu check /config/config.json
+
+Where the host keeps it elsewhere, often at `/etc/pki/tls/certs/ca-bundle.crt`,
+mount that file at the path above. A new container, as the command above makes,
+sees the file as it is then:
+
+    -v /etc/pki/tls/certs/ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt:ro
+
+The program in the image runs as user 65532, which must be able to read the
+mounted files. Make the token files that user's own:
+
+    sudo chown 65532 config/*.token && sudo chmod 400 config/*.token
+

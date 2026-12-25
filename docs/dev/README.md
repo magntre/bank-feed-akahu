@@ -29,8 +29,14 @@ accounting ([ADR 0001](../architecture/adr/0001-one-small-go-program.md)).
 
     sh scripts/image.sh
 
-builds the image and checks that the program in it starts. It runs on the host,
-as `./dev` does, because it drives Docker.
+builds the image, checks that the program in it starts, and runs `check` in it
+against a fake provider. It runs on the host, as `./dev` does, because it drives
+Docker.
+
+The fake (`cmd/fake-provider`, the `fake` stage of `Dockerfile`) serves invented
+accounts under the provider's host name on a network without a route out. It makes
+its own certificate authority at start and writes the certificate, the
+configuration and the invented tokens to a volume that the script removes.
 
 ## Vulnerability scan
 

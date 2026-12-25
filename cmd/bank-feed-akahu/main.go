@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -44,16 +45,21 @@ func (timer) Wait(ctx context.Context, duration time.Duration) error {
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	client := akahu.NewClient(akahu.NewHTTPClient(), timer{})
+	connect := func(roots *x509.CertPool) bankSource {
+		return akahu.NewClient(akahu.NewHTTPClient(roots), timer{})
+	}
 	code := run(ctx, os.Args[1:], commands{
-		client: client, read: os.ReadFile, now: time.Now, out: os.Stdout, errors: os.Stderr,
+		connect: connect, read: os.ReadFile, now: time.Now, out: os.Stdout, errors: os.Stderr,
 	})
 	stop()
 	os.Exit(code)
 }
 
 func run(ctx context.Context, arguments []string, program commands) int {
-	known := map[string]func(context.Context, config.Config) int{"accounts": program.accounts, "check": program.check}
+	known := map[string]func(commands, context.Context, config.Config) int{
+		"accounts": commands.accounts,
+		"check":    commands.check,
+	}
 	if len(arguments) != 2 || known[arguments[0]] == nil {
 		fmt.Fprintln(program.errors, usage)
 		return exitUsage
@@ -63,9 +69,15 @@ func run(ctx context.Context, arguments []string, program commands) int {
 		fmt.Fprintln(program.errors, err)
 		return exitUsage
 	}
+	roots, err := readRoots(program.read)
+	if err != nil {
+		fmt.Fprintln(program.errors, err)
+		return exitUsage
+	}
+	program.client = program.connect(roots)
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
-	return known[arguments[0]](ctx, settings)
+	return known[arguments[0]](program, ctx, settings)
 }
 
 func readConfig(read fileReader, path string) (config.Config, error) {

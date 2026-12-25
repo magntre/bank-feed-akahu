@@ -57,7 +57,7 @@ func checkWith(t *testing.T, fake *bank) (int, string, string) {
 	var out, errors strings.Builder
 	now := func() time.Time { return time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC) }
 	code := run(t.Context(), []string{"check", "dir/config.json"},
-		commands{client: fake, read: files(contents), now: now, out: &out, errors: &errors})
+		commands{connect: connected(fake), read: trusting(t, contents), now: now, out: &out, errors: &errors})
 	return code, out.String(), errors.String()
 }
 
